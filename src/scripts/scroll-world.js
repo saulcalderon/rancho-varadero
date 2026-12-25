@@ -2,11 +2,8 @@
    scroll-world — portable scroll-scrubbed camera-flight engine
    Adapted for Rancho Varadero (Astro) from .claude/skills/scroll-world/references/scrub-engine.js
    ----------------------------------------------------------------------------
-   Same config, chain and behaviour as the reference engine (sections + connectors,
-   scroll→currentTime with rAF smoothing, Blob loading, lazy prefetch, seam crossfade,
-   pinned per-section copy, route rail, prefers-reduced-motion, phone hardening:
-   seek-coalescing, iOS priming with playsinline/muted, poster kept until the clip
-   paints, URL-bar resizes ignored on touch). Changes for this project:
+   Same chain and behaviour as the reference engine (sections + connectors, pinned per-section copy, route rail,
+   prefers-reduced-motion, URL-bar resizes ignored on touch), with these changes for this project:
 
    1. ES module (`export function mountScrollWorld`).
    2. Adopts server-rendered markup when present (scenes with their poster <img>,
@@ -20,30 +17,28 @@
       Matters when the 16:9 film is cropped (portrait phones). Connectors interpolate
       from the previous stop's focus to the next one across the leg, so the crop at a
       seam always matches the stop on the other side.
-   5. Sections without `clip` (stops between connector legs) keep their still at
-      identity transform (no Ken Burns zoom/offset): the still IS the neighbouring
-      clip's first/last frame and must line up pixel for pixel at the seam. A
-      connector whose clip has not loaded yet shows the previous stop's still with a
-      slow push-in that starts at identity.
-   6. Real crossfade at seams: later segments stack above earlier ones, so the incoming
-      segment dissolves in over the `crossfade` band before its start (the reference
-      engine always kept the current segment on top, which made seams hard cuts).
+   5. Sections are stills: no Ken Burns zoom. The still IS the neighbouring clip's first/last frame and must line up
+      pixel for pixel at the seam.
+   6. Real crossfade at seams: later segments stack above earlier ones, so the incoming segment dissolves in over the
+      `crossfade` band before its start (the reference engine always kept the current segment on top, which made seams
+      hard cuts).
    7. Copy plateau: each stop's copy is fully visible for the middle half of the stop
       (the camera is resting there) instead of only peaking at the exact middle. The
       copy scrim fades with the copy, so legs play full bleed.
    8. `navigator.connection.saveData` behaves like prefers-reduced-motion: posters only.
-   9. Clip downloads are queued (max 2 in flight, nearest first) so a long anchor jump
-      doesn't fire every 8 MB clip at once.
+   9. Clips are drawn by clip-player.js (WebCodecs onto a <canvas>, <video> as fallback) in two layers: a light
+      version of every leg downloads first, so the whole walk responds within moments, and the full-quality one of
+      each leg follows, nearest first, and fades in over it when it is complete.
   10. CSS ships as a static stylesheet (src/styles/scroll-world.css) in the `sw` cascade
       layer instead of being injected at runtime, so server-rendered markup is styled
       before JS. The page's utilities and unlayered theme tokens win over it. The
       html/body overflow rule was dropped (the page uses overflow-x: clip, which keeps
       sticky working).
-  11. Records iOS priming results (video[data-prime], container[data-primed]) and clip download errors
-      (scene[data-error]) for the page's ?debug panel.
-  12. Preloads every clip from the start (nearest first, never dropped), primes each one as soon as it exists
-      and again on later touches, emits `sw:progress` ({ loaded, failed, total }) and toggles `.is-waiting`
-      while the current leg's clip isn't ready (no fake push-in on the still).
+  11. Never shows a blank: a leg's still stays underneath its clip, a clip appears only once it holds a real frame,
+      and a segment that has nothing to show yet leaves the previous one on screen.
+  12. One smoothed scroll position drives everything (frame, seams, copy), so a seam never dissolves between two
+      different moments of the walk. The loop sleeps when nothing moves.
+  13. Emits `sw:progress` ({ loaded, failed, total }) and toggles `.is-waiting` while the current leg has no frame.
 
    USAGE
      mountScrollWorld(container, {
@@ -52,26 +47,31 @@
        crossfade: 0.07,   // seam dissolve width (viewport-heights)
        nav: false, atmosphere: false, progress: false,
        hint: 'scroll',
-       sections: [{ id, label, still, stillMobile, clip, clipMobile, focus, scroll, linger,
-                    eyebrow, title, body, tags, cta }],
-       connectors: [clipUrl, …],          // length = sections.length - 1 (nulls allowed)
-       connectorsMobile: [clipUrl, …],    // optional
+       sections: [{ id, label, focus, scroll, accent, eyebrow, title, body, tags, cta }],
+       // One entry per leg (sections.length - 1). `wide` is the 16:9 film; `tall` is the same film already cropped
+       // along the leg's focus, for portrait screens. Each lists its layers from lightest to best.
+       connectors: [{ wide: { av1: [url, url], hevc: [url, url], h264: [url, url] }, tall: { … } }, …],
+       codecs: [{ name: 'av1', codec: 'av01…' }, { name: 'hevc', codec: 'hvc1…' }],   // in order of preference
+       size: [2560, 1440],   // largest clip, used to ask the browser what it can decode
+       codec: 'hevc',        // optional: force one of them
      });
 
    THEME (CSS custom properties)
      --sw-bg, --sw-ink, --sw-ink-soft, --sw-accent, --sw-font-display, --sw-font-body
    ========================================================================== */
 
+import { CanvasClip, VideoClip, pickSource } from './clip-player.js';
+
 export function mountScrollWorld(container, config) {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const saveData = !!(navigator.connection && navigator.connection.saveData);
   const noVideo = reduce || saveData;
   const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-  const smallMQ = window.matchMedia('(max-width: 860px)');
-  const isMobile = () => coarse || smallMQ.matches;
+  // Phones held upright use the `tall` crop. Must match the media query of the stills in ScrollWorld.astro. By width, not
+  // by aspect ratio: on a phone the ratio changes every time the URL bar slides in or out.
+  const tallMQ = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
   const SECTIONS = config.sections || [];
   const CONNECTORS = config.connectors || [];
-  const CONNECTORS_M = config.connectorsMobile || [];
   const DIVE_W = config.diveScroll || 1.3;
   const CONN_W = config.connScroll || 0.9;
   const CROSSFADE = config.crossfade != null ? config.crossfade : 0.12;
@@ -85,15 +85,12 @@ export function mountScrollWorld(container, config) {
   const SEGMENTS = [];
   SECTIONS.forEach((s, i) => {
     const focus = s.focus != null ? s.focus : 50;
-    const dive = { kind: 'dive', si: i, clip: s.clip, clipM: s.clipMobile, still: s.still, stillM: s.stillMobile,
-                   accent: s.accent, w: s.scroll || DIVE_W, linger: s.linger || 0, fx0: focus, fx1: focus };
+    const dive = { kind: 'dive', si: i, accent: s.accent, w: s.scroll || DIVE_W, fx0: focus, fx1: focus };
     SEGMENTS.push(dive);
     s._seg = dive;
     if (i < N - 1 && CONNECTORS[i]) {
       const next = SECTIONS[i + 1];
-      // The fallback still of a leg is the stop it leaves from (= the clip's first frame).
-      SEGMENTS.push({ kind: 'conn', si: i, clip: CONNECTORS[i], clipM: CONNECTORS_M[i],
-                      still: s.still, stillM: s.stillMobile, accent: next.accent, w: CONN_W,
+      SEGMENTS.push({ kind: 'conn', si: i, sources: CONNECTORS[i], accent: next.accent, w: CONN_W,
                       fx0: focus, fx1: next.focus != null ? next.focus : 50 });
     }
   });
@@ -150,78 +147,36 @@ export function mountScrollWorld(container, config) {
   if (!viewport.parentNode) container.appendChild(viewport);
   if (!track.parentNode) container.appendChild(track);
 
-  // segment scenes
-  const preScenes = stage.querySelectorAll('.sw-scene');
-  const adoptScenes = preScenes.length === NSEG;
-  const videoPostersDesktop = config.videoPostersDesktop || [];
-  const videoPostersMobile = config.videoPostersMobile || [];
+  // Segment scenes: server-rendered, each with its still.
+  const scenes = stage.querySelectorAll('.sw-scene');
   SEGMENTS.forEach((s, i) => {
-    let scene, img, posterPicture;
-    if (adoptScenes) {
-      scene = preScenes[i];
-      img = scene.querySelector('.sw-scene__still') || scene.appendChild(el('img', 'sw-scene__still'));
-      posterPicture = scene.querySelector('.sw-scene__video-poster');
-    } else {
-      scene = el('div', 'sw-scene');
-      img = el('img', 'sw-scene__still'); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy';
-      const poster = (isMobile() && s.stillM) ? s.stillM : s.still;
-      if (poster) img.src = poster;
-      scene.appendChild(img);
-      // Add video poster for connector segments with responsive AVIF/WebP
-      if (s.kind === 'conn' && videoPostersDesktop[s.si] && videoPostersMobile[s.si]) {
-        const desktop = videoPostersDesktop[s.si];
-        const mobile = videoPostersMobile[s.si];
-        posterPicture = document.createElement('picture');
-        posterPicture.className = 'sw-scene__video-poster';
-        posterPicture.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;';
-        
-        // Mobile AVIF
-        const mobileAvif = document.createElement('source');
-        mobileAvif.srcset = mobile.avif;
-        mobileAvif.type = 'image/avif';
-        mobileAvif.media = '(max-width: 768px)';
-        posterPicture.appendChild(mobileAvif);
-        
-        // Mobile WebP fallback
-        const mobileWebp = document.createElement('source');
-        mobileWebp.srcset = mobile.webp;
-        mobileWebp.type = 'image/webp';
-        mobileWebp.media = '(max-width: 768px)';
-        posterPicture.appendChild(mobileWebp);
-        
-        // Desktop AVIF
-        const desktopAvif = document.createElement('source');
-        desktopAvif.srcset = desktop.avif;
-        desktopAvif.type = 'image/avif';
-        posterPicture.appendChild(desktopAvif);
-        
-        // Desktop WebP fallback
-        const desktopWebp = document.createElement('source');
-        desktopWebp.srcset = desktop.webp;
-        desktopWebp.type = 'image/webp';
-        posterPicture.appendChild(desktopWebp);
-        
-        // Final img fallback
-        const posterImg = document.createElement('img');
-        posterImg.src = desktop.webp;
-        posterImg.alt = '';
-        posterImg.decoding = 'async';
-        posterImg.loading = i < 2 ? 'eager' : 'lazy';
-        posterImg.style.cssText = 'width:100%;height:100%;object-fit:cover;object-position:var(--sw-fx,50%) center;';
-        posterPicture.appendChild(posterImg);
-        
-        scene.appendChild(posterPicture);
-        s.posterImg = posterImg;
-      }
-      stage.appendChild(scene);
-    }
+    const scene = scenes[i];
     scene.style.setProperty('--sw-accent', s.accent || '');
     scene.style.setProperty('--sw-fx', s.fx0 + '%');
+    // Later segments stack above earlier ones: the incoming one dissolves in over the outgoing one during the
+    // crossfade band (frames match, so the blend is invisible).
+    scene.style.zIndex = String(100 + i);
     scene.dataset.seg = String(i);
     scene.dataset.kind = s.kind;
-    s.el = scene; s.img = img; s.posterPicture = posterPicture; s.video = null; s.hasClip = false;
-    s.loading = false; s.ready = false; s.cur = 0; s.target = 0; s.visible = false; s.fx = s.fx0;
+    s.el = scene;
+    s.img = scene.querySelector('.sw-scene__still');
+    s.stillReady = false;
+    s.layers = [];   // clips of this leg, lightest first
+    if (i === 0) stillLoaded(s);
   });
+
+  /** The browser may paint an <img> before decoding it; count it only when it can really be shown. */
+  function stillLoaded(s) {
+    const done = () => { s.stillReady = true; wake(); if (s === SEGMENTS[0]) pump(); };
+    s.img.decode().then(done, () => { if (s.img.complete && s.img.naturalWidth) done(); else s.img.addEventListener('load', done, { once: true }); });
+  }
+  function loadStill(s) {
+    if (s.stillAsked || !s.img.dataset.src) return;
+    s.stillAsked = true;
+    s.img.parentElement.querySelectorAll('source[data-srcset]').forEach(x => { x.srcset = x.dataset.srcset; });
+    s.img.src = s.img.dataset.src;
+    stillLoaded(s);
+  }
 
   // per-section copy / route / anchors
   const preCopies = copylayer.querySelectorAll('.sw-copy');
@@ -265,8 +220,7 @@ export function mountScrollWorld(container, config) {
   // ---- math ----
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
-  const lingerEase = (x, L) => { L = clamp(L); const c = x - 0.5; return (1 - L) * x + L * (4 * c * c * c + 0.5); };
-  let vh = window.innerHeight, top0 = 0, totalW = 0, activeIndex = -1, ticking = false;
+  let vh = window.innerHeight, top0 = 0, totalW = 0, activeIndex = -1;
   let laidOutW = window.innerWidth;
 
   function layout() {
@@ -278,8 +232,9 @@ export function mountScrollWorld(container, config) {
     totalW = off;
     track.style.height = (totalW * vh + vh) + 'px';   // +1vh so the last flight completes
     SECTIONS.forEach((s, i) => { if (anchors[i]) anchors[i].style.top = anchorY(i) + 'px'; });
-    container.__sw = { vh, top0, totalW, segments: SEGMENTS.map(({ kind, si, start, end }) => ({ kind, si, start, end })) };
-    read();
+    container.__sw = { vh, top0, totalW, segments: SEGMENTS.map(({ kind, si, start, end }) => ({ kind, si, start, end })), legs: LEGS, get source() { return source; } };
+    if (source && tall !== tallMQ.matches) resetClips();
+    wake();
   }
 
   function anchorY(i) {
@@ -292,119 +247,145 @@ export function mountScrollWorld(container, config) {
     window.scrollTo({ top: top0 + anchorY(i), behavior: reduce ? 'auto' : 'smooth' });
   }
 
-  // ---- clip loading: queued, nearest first, max 2 in flight; everything is preloaded from the start ----
-  const totalClips = SEGMENTS.filter(s => s.clip).length;
-  let loaded = 0, failed = 0;
-  function progress() {
-    container.dataset.loaded = loaded + '/' + totalClips;
-    container.dispatchEvent(new CustomEvent('sw:progress', { detail: { loaded, failed, total: noVideo ? 0 : totalClips } }));
-  }
-  const pending = new Set();
+  // ---- clips ----
+  const LEGS = SEGMENTS.filter(s => s.sources);
+  let source = null;            // codec name once chosen; 'h264' = <video> fallback
+  let tall = tallMQ.matches;    // which crop the current clips use
   let inFlight = 0;
-  function loadClip(s) {
-    // Under prefers-reduced-motion / save-data the clips are never loaded: the stills stay
-    // up and simply cross-dissolve as you scroll. No scrubbed motion, no decode cost.
-    if (noVideo || s.loading || !s.clip || pending.has(s)) return;
-    pending.add(s);
-    pump();
+  const distance = s => (pos < s.start ? s.start - pos : (pos > s.end ? pos - s.end : 0));
+  const files = s => s.sources[tall ? 'tall' : 'wide'][source] || [];   // from lightest to best
+  const nearest = list => list.reduce((best, s) => (!best || distance(s) < distance(best) ? s : best), null);
+
+  function progress() {
+    const loaded = LEGS.filter(s => s.layers.some(c => c.complete)).length;
+    const failed = LEGS.filter(s => s.layers.length && s.layers.every(c => c.failed)).length;
+    container.dataset.loaded = loaded + '/' + LEGS.length;
+    container.dispatchEvent(new CustomEvent('sw:progress', { detail: { loaded, failed, total: noVideo ? 0 : LEGS.length } }));
   }
+
+  // Order: the light layer of every leg (3 at a time), then the full one (1 at a time, so the nearest leg gets all the
+  // bandwidth). Nearest leg first, decided again before each download.
   function pump() {
-    while (inFlight < 2 && pending.size) {
-      const y = scrollPos();
-      let best = null, bd = Infinity;
-      pending.forEach(s => {
-        const d = y < s.start ? s.start - y : (y > s.end ? y - s.end : 0);
-        if (d < bd) { bd = d; best = s; }
-      });
-      pending.delete(best);
-      fetchClip(best);
+    if (noVideo || !source) return;
+    for (let layer = 0; layer < Math.max(...LEGS.map(s => files(s).length)); layer++) {
+      const missing = LEGS.filter(s => s.layers.length === layer && files(s)[layer]);
+      // The first still is what the visitor is looking at: until it is up, only one clip competes with it.
+      const slots = layer === 0 && SEGMENTS[0].stillReady ? 3 : 1;
+      while (missing.length && inFlight < slots) {
+        const s = nearest(missing);
+        missing.splice(missing.indexOf(s), 1);
+        fetchLayer(s, layer);
+      }
+      if (missing.length) return;
+      SEGMENTS.forEach(loadStill);
     }
   }
-  function fetchClip(s) {
-    s.loading = true; inFlight++;
-    const url = (isMobile() && s.clipM) ? s.clipM : s.clip;
-    fetch(url).then(r => r.ok ? r.blob() : Promise.reject(new Error(r.status + ' ' + url)))
-      .then(blob => {
-        const v = document.createElement('video');
-        v.className = 'sw-scene__video';
-        v.muted = true; v.playsInline = true; v.preload = 'auto';
-        v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
-        v.setAttribute('aria-hidden', 'true'); v.setAttribute('tabindex', '-1');
-        v.disablePictureInPicture = true; v.setAttribute('disableremoteplayback', '');
-        v.src = URL.createObjectURL(blob);
-        v.style.opacity = '0';
-        v.style.transition = 'opacity 300ms ease-in';
-        v.style.position = 'absolute';
-        v.style.inset = '0';
-        v.style.width = '100%';
-        v.style.height = '100%';
-        v.style.objectFit = 'cover';
-        v.style.objectPosition = 'var(--sw-fx, 50%) center';
-        v.style.zIndex = '2';
-        v.addEventListener('loadedmetadata', () => { s.ready = true; read(); });
-        // Reveal the video (fade in over poster) only once a real frame has painted
-        // Keep poster visible underneath as permanent fallback
-        v.addEventListener('seeked', () => { 
-          s.el.classList.add('has-clip');
-          requestAnimationFrame(() => { 
-            v.style.opacity = '1';
-          });
-        }, { once: true });
-        s.el.appendChild(v); s.video = v; s.hasClip = true;
-        loaded++; progress();
-        primeVideo(v);
-      })
-      .catch((e) => { 
-        s.loading = false; failed++; progress(); 
-        s.el.dataset.error = String(e && e.message || e);
-        // Keep poster visible if video fails
-      })
-      .finally(() => { inFlight--; pump(); });
+
+  async function fetchLayer(s, layer) {
+    const clip = new (source === 'h264' ? VideoClip : CanvasClip)(files(s)[layer], wake);
+    s.layers.push(clip);
+    clip.el.style.zIndex = String(1 + layer);
+    clip.el.style.objectPosition = s.fx0 + '% 50%';
+    s.el.appendChild(clip.el);
+    inFlight++;
+    // A phone drops connections: try again twice before leaving the leg on what it already has.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await clip.load(layer === 0 ? 'high' : 'low');
+        break;
+      } catch (e) {
+        if (e.name !== 'AbortError' && attempt < 3) {
+          await new Promise(r => setTimeout(r, attempt * 1000));
+          if (s.layers.includes(clip)) continue;
+        }
+        clip.failed = true;
+        if (e.name !== 'AbortError') s.el.dataset.error = String(e && e.message || e);
+        break;
+      }
+    }
+    inFlight--;
+    if (s.layers.includes(clip)) progress();
+    wake();
+    pump();
   }
 
-  function scrollPos() { return (window.scrollY || window.pageYOffset) - top0; }
+  function resetClips() {
+    tall = tallMQ.matches;
+    LEGS.forEach(s => { s.layers.forEach(c => c.destroy()); s.layers = []; });
+    progress();
+    pump();
+  }
 
-  function read() {
-    const y = scrollPos();
+  /** The browser said it could decode this codec and then could not: start over with the <video> fallback. */
+  function checkDecoder() {
+    if (source === 'h264' || !LEGS.some(s => s.layers.some(c => c.broken))) return;
+    source = 'h264';
+    resetClips();
+  }
+
+  /** Moves a leg's clips to `local` (0–1) and paints whatever is ready. */
+  function drive(s, local) {
+    const near = distance(s) < 1.2 * vh;
+    if (!near) { s.layers.forEach(c => c.close()); return; }
+    const usable = s.layers.filter(c => c.got && !c.failed);
+    // The full layer takes over when it is complete; until then the light one shows the leg from end to end.
+    const best = usable.filter(c => c.complete).pop() || usable[0];
+    s.layers.forEach((c, k) => {
+      const above = s.layers.slice(k + 1).find(x => x.shown);
+      const covered = above && performance.now() - above.since > 400;
+      // A lighter layer keeps moving until the better one has finished fading in over it.
+      if (c !== best && (covered || !c.shown)) { c.close(); return; }
+      if (c.failed) return;
+      c.open();
+      c.want(Math.round(local * (c.frames - 1)));
+      const first = !c.shown;
+      if (c.paint()) {
+        const at = c.drawn / (c.frames - 1);
+        c.el.style.objectPosition = (s.fx0 + (s.fx1 - s.fx0) * at).toFixed(3) + '% 50%';
+        if (first) c.since = performance.now();
+      }
+      if (above) busy = true;
+    });
+    s.layers.forEach(c => c.el.classList.toggle('is-shown', c.shown));
+  }
+
+  // ---- frame loop: one smoothed scroll position drives frames, seams and copy ----
+  const FOLLOW_MS = 84;         // time constant of the smoothing
+  let pos = 0, last = 0, running = false, busy = false, held = null;
+
+  function scrollPos() { return (window.scrollY || window.pageYOffset) - top0; }
+  function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); } }
+
+  function tick(now) {
+    const goal = scrollPos(), gap = goal - pos, dt = Math.max(0, now - last);
+    last = now;
+    // Long jumps (a deep link, a restored position) land directly instead of racing through the whole walk.
+    if (reduce || Math.abs(gap) < 0.5 || Math.abs(gap) > 2.5 * vh) pos = goal;
+    else pos += gap * (1 - Math.exp(-dt / FOLLOW_MS));
+    busy = false;
+    render(pos);
+    if (pos !== goal || busy) requestAnimationFrame(tick);
+    else running = false;
+  }
+
+  function render(y) {
+    checkDecoder();
     const fade = CROSSFADE * vh;
     let ci = 0;
     for (let i = 0; i < NSEG; i++) if (y >= SEGMENTS[i].start) ci = i;
 
     for (let i = 0; i < NSEG; i++) {
       const s = SEGMENTS[i];
-      if (y > s.start - 1.6 * vh && y < s.end + 1.6 * vh) loadClip(s);
-      // Aggressively preload next video segment when current is >40% through for instant transitions
-      const currentSeg = SEGMENTS[ci];
-      if (currentSeg && currentSeg.kind === 'conn' && i === ci + 1 && s.kind === 'conn') {
-        const progress = (y - currentSeg.start) / (currentSeg.end - currentSeg.start);
-        if (progress > 0.4) loadClip(s);
-      }
-      // Server-rendered posters after the first one arrive as data-src: fetch them when the
-      // segment gets close instead of all at once on landing.
-      if (s.img.dataset.src && !s.img.getAttribute('src') && y > s.start - 2.4 * vh && y < s.end + 2.4 * vh) {
-        s.img.src = s.img.dataset.src;
-      }
-      const local = clamp((y - s.start) / (s.end - s.start), 0, 1);
-      s.target = s.linger ? lingerEase(local, s.linger) : local;
-      let outside = 0;
-      if (y < s.start) outside = s.start - y; else if (y > s.end) outside = y - s.end;
-      const op = i === ci ? 1 : smooth(1 - outside / fade);
-      s.el.style.opacity = op; s.visible = op > 0.001;
-      // Later segments stack above earlier ones: the incoming one dissolves in over the
-      // outgoing one during the crossfade band (frames match, so the blend is invisible).
-      s.el.style.zIndex = String(100 + i);
-      const fx = s.fx0 + (s.fx1 - s.fx0) * local;
-      if (Math.abs(fx - s.fx) > 0.05) { s.fx = fx; s.el.style.setProperty('--sw-fx', fx.toFixed(2) + '%'); }
-      if (s.clip && (!s.hasClip || !s.ready)) s.img.style.transform = 'none';
-      // Pause videos far offscreen to save CPU/battery
-      if (s.video) {
-        const farOffscreen = outside > 3 * vh;
-        if (farOffscreen && !s.video.paused) {
-          s.video.pause();
-        } else if (!farOffscreen && s.video.paused && s.visible) {
-          s.video.play().catch(() => {});
-        }
-      }
+      if (distance(s) < 2.4 * vh) loadStill(s);
+      if (s.sources) drive(s, clamp((y - s.start) / (s.end - s.start)));
+      s.painted = s.stillReady || s.layers.some(c => c.shown);
+    }
+    // Until the current segment has something to show, the last one that did stays on screen.
+    if (SEGMENTS[ci].painted || !held) held = SEGMENTS[ci];
+    for (let i = 0; i < NSEG; i++) {
+      const s = SEGMENTS[i];
+      const op = i === ci || s === held ? 1 : (s.painted ? smooth(1 - distance(s) / fade) : 0);
+      if (op !== s.op) { s.op = op; s.el.style.opacity = op; }
     }
 
     let scrim = 0;
@@ -426,7 +407,7 @@ export function mountScrollWorld(container, config) {
     copylayer.style.setProperty('--sw-scrim', scrim.toFixed(3));
 
     const cur = SEGMENTS[ci];
-    container.classList.toggle('is-waiting', !noVideo && cur.kind === 'conn' && !!cur.clip && !(cur.hasClip && cur.ready));
+    container.classList.toggle('is-waiting', !noVideo && !!cur.sources && !cur.layers.some(c => c.shown));
     const near = clamp(cur.kind === 'dive' ? cur.si
       : (((y - cur.start) / (cur.end - cur.start)) > 0.5 ? cur.si + 1 : cur.si), 0, N - 1);
     if (near !== activeIndex) {
@@ -442,55 +423,19 @@ export function mountScrollWorld(container, config) {
     if (scrollbarFill) scrollbarFill.style.transform = `scaleX(${clamp(y / (totalW * vh))})`;
     hint.style.opacity = String(clamp(1 - y / (0.5 * vh)));
     if (particles) particles.style.transform = `translate3d(0, ${-y * 0.05}px, 0)`;
-    ticking = false;
   }
 
-  function raf() {
-    const eps = isMobile() ? 0.02 : 0.008;   // coarser seek step on phones = fewer decodes
-    for (let i = 0; i < NSEG; i++) {
-      const s = SEGMENTS[i];
-      if (!s.hasClip || !s.ready || !s.video) continue;
-      // Never queue a seek while the decoder is still resolving the last one.
-      if (s.video.seeking) continue;
-      // Clips only ever move by seeking: stop any playback left over from priming.
-      if (!s.video.paused && s.video.dataset.prime === 'ok') { try { s.video.pause(); } catch (e) {} }
-      const dur = s.video.duration || 1;
-      // Off-screen clips still get corrected if priming left them away from their scroll position, so a leg
-      // never starts on a stale frame.
-      const settled = Math.abs(s.video.currentTime - clamp(s.cur, 0, 0.999) * dur) <= 0.05;
-      if (!s.visible && Math.abs(s.cur - s.target) < 0.002 && settled) continue;
-      s.cur += (s.target - s.cur) * (reduce ? 1 : 0.18);
-      const t = clamp(s.cur, 0, 0.999) * dur;
-      if (Math.abs(s.video.currentTime - t) > eps) { try { s.video.currentTime = t; } catch (e) {} }
-    }
-    requestAnimationFrame(raf);
-  }
-
-  // iOS needs a user gesture before a muted video will decode/paint reliably. On the
-  // first touch we prime every loaded clip (muted play→pause).
-  let userReady = false;
-  function primeVideo(v) {
-    if (!isMobile() || !v) return;
-    // Stop and rewind as soon as playback actually starts (the play() promise can resolve late and let the clip
-    // run to its end); raf() seeks the visible clip back to its scroll position on the next frame.
-    v.addEventListener('playing', () => { try { v.pause(); v.currentTime = 0; } catch (e) {} }, { once: true });
-    // dataset.prime records the result for the ?debug panel (iOS Low Power Mode rejects play()).
-    try {
-      const p = v.play();
-      if (p && p.then) p.then(() => { v.dataset.prime = 'ok'; }).catch((e) => { v.dataset.prime = 'rechazado: ' + (e && e.name); });
-    } catch (e) { v.dataset.prime = 'error: ' + (e && e.name); }
-  }
-
+  // The <video> fallback needs a touch on some phones (iOS Low Power Mode) before it can play and seek.
   function onGesture() {
-    userReady = true;
     container.dataset.primed = '1';
-    SEGMENTS.forEach(s => { if (s.video && s.video.dataset.prime !== 'ok') primeVideo(s.video); });
+    LEGS.forEach(s => s.layers.forEach(c => c.prime?.()));
   }
   window.addEventListener('pointerdown', onGesture, { passive: true });
   window.addEventListener('touchstart', onGesture, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 
   if (particles) seedParticles(particles, reduce || coarse);
-  window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(read); } }, { passive: true });
+  window.addEventListener('scroll', wake, { passive: true });
   // Mobile browsers fire `resize` whenever the URL bar slides in/out; on touch only relayout
   // when the width actually changes (rotation also comes through orientationchange).
   function onResize() {
@@ -501,21 +446,18 @@ export function mountScrollWorld(container, config) {
   window.addEventListener('orientationchange', layout);
   window.addEventListener('load', layout);
   layout();
+  pos = scrollPos();
   container.classList.add('is-mounted');
   progress();
-  // Only load clips near the initial viewport instead of all at once
-  if (!noVideo) {
-    const y = scrollPos();
-    SEGMENTS.forEach(s => {
-      if (y > s.start - 1.6 * vh && y < s.end + 1.6 * vh) loadClip(s);
-    });
+  if (!noVideo && LEGS.length) {
+    const [w, h] = config.size || [1920, 1080];
+    pickSource(config.codecs || [], w, h, config.codec).then((name) => { source = name; tall = tallMQ.matches; pump(); });
   }
   // Deep link (e.g. /#reserva): anchors only get their position now, so scroll to it again.
   if (location.hash) {
     const target = anchors.find(a => a && '#' + a.id === decodeURIComponent(location.hash));
     if (target) window.scrollTo({ top: top0 + parseFloat(target.style.top || '0'), behavior: 'auto' });
   }
-  requestAnimationFrame(raf);
 
   // ---- helpers ----
   function el(tag, cls) { const n = document.createElement(tag); if (cls) n.className = cls; return n; }

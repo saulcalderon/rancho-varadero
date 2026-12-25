@@ -237,7 +237,7 @@ Para comprobar las costuras, compara el último fotograma del clip k con el prim
 
 Un clip recién generado no sirve para hacer scrub (moverlo con el scroll). Hay que recodificarlo:
 
-Se hacen dos versiones de cada clip: una en 2K para escritorio y una ligera para teléfonos.
+La receta básica son dos versiones H.264 de cada clip: una en 2K para escritorio y una ligera para teléfonos. Con esto el sitio ya funciona; hoy son el respaldo para navegadores antiguos. La versión rápida que se sirve a casi todo el mundo está al final de esta sección.
 
 ```sh
 # Escritorio: la resolución completa del master (2560×1440), sin reescalar
@@ -260,7 +260,6 @@ Qué hace cada parte y por qué importa:
 - **`+faststart`**: pone los metadatos al inicio del archivo para que empiece a cargar rápido.
 - **`-an`**: sin audio, otra vez, por si acaso.
 - **Tamaños y calidad:** en escritorio, los 6 clips en 2K pesan 70 MB; en teléfono, 23 MB. La primera versión del sitio usaba 1920 de ancho (45 MB) y se veía blanda en pantallas Retina: comparada con el master, la similitud (SSIM) del clip 3 sube de 0,944 (1920, CRF 30) a 0,959 (2560, CRF 30). Ojo: el master de MiniMax ya es algo suave en pleno movimiento; ningún encode le agrega detalle.
-- **Las dos versiones en el motor:** `connectors` lleva los clips 2K y `connectorsMobile` los `-m.mp4`; el motor usa los ligeros en pantallas táctiles o angostas.
 
 **Los pósters.** Cada toma estática muestra una imagen fija debajo del video. Esa imagen tiene que ser un fotograma real del video (de la versión 2K), no la foto original, para que coincida píxel a píxel:
 
@@ -277,7 +276,14 @@ ffmpeg -sseof -1 -i public/video/paseo-6.mp4 -update 1 \
   -vf "scale=in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgb24" paseo-7.png
 ```
 
-Luego pide a Codex que los pase a WebP (2560 de ancho, calidad 78) y los guarde en `src/assets/paseo/`.
+Luego pide a Codex que los pase a AVIF y WebP (2560 de ancho) y los guarde en `src/assets/paseo/`.
+
+**La versión rápida.** Con esos H.264, en una conexión de 15 Mbps el visitante alcanzaba tramos cuyo video aún no había bajado y veía una foto congelada. Bajar la calidad no lo arregló: un intento a 1080p pesaba solo 13 % menos y se veía peor. Lo que sí funcionó está en `scripts/codificar-clips.sh`, que parte siempre de los masters:
+
+- **Dos capas por tramo.** Una *ligera* (960×540) de los 6 tramos baja primero, así todo el recorrido responde enseguida. La *plena* (2K) llega después, la más cercana primero, y entra con un fundido.
+- **Códecs modernos.** AV1 y HEVC dan más calidad que H.264 con menos peso. El motor elige el que el equipo decodifica por hardware.
+- **Un encuadre vertical para teléfonos.** De un video 16:9, un teléfono en vertical muestra una cuarta parte. La versión *tall* recorta esa franja del master siguiendo el `focus`: toda la resolución se usa en lo que se ve.
+- **Mira los degradados con tus ojos.** La métrica VMAF daba 99 sobre 100 a un encode que dejaba escalones de color en el techo de la sala. `enable-variance-boost=1` (AV1) y `aq-mode=3` (HEVC) lo corrigen.
 
 ---
 
@@ -334,14 +340,15 @@ Al terminar, haz el QA del Step 8 y corre pnpm build.
 
 **Qué hace el motor** (`src/scripts/scroll-world.js`, adaptado del de la skill):
 
-- Descarga cada clip como Blob. Muchos hosts no sirven rangos de bytes; sin esto, `seekable` se queda en 0 y el video parece congelado.
-- Precarga todos los clips desde el inicio, el más cercano a tu posición primero (máximo 2 a la vez), y nunca los descarta. Avisa el progreso con el evento `sw:progress`.
-- Mantiene el póster hasta que el clip pinta su primer fotograma, así no se ve la carga.
-- En iOS ceba cada clip apenas existe (`play()` y `pause()` en silencio, con `playsinline`) y lo reintenta en cada toque; en cada cuadro devuelve a su posición cualquier clip que se haya movido al cebarse. Sin esto, en iPhone solo se ven las fotos.
+- Decodifica cada fotograma con WebCodecs y lo dibuja en un `<canvas>` (`src/scripts/clip-player.js`). El canvas conserva el último fotograma hasta que llega el siguiente, así que no hay parpadeos, y un tramo empieza a moverse antes de terminar de bajar.
+- Si el navegador no tiene WebCodecs, usa un `<video>` movido con `currentTime`, descargado como Blob. En iOS antiguo ceba cada video (`play()` y `pause()` en silencio) para que Safari lo cargue.
+- Precarga todos los tramos desde el inicio: primero la capa ligera de los 6, luego la plena, la más cercana a tu posición primero. Avisa el progreso con el evento `sw:progress`.
+- La foto nunca desaparece debajo del video, y un tramo solo aparece cuando ya tiene un fotograma real que mostrar.
+- Una sola posición de scroll suavizada mueve todo (video, fundidos y texto), así las costuras siempre mezclan el mismo instante.
 - Hace un fundido corto en cada costura y recorta en móvil según el `focus` de cada toma estática.
 - Con reduced-motion o ahorro de datos, solo muestra pósters.
 
-Los datos de cada toma estática (póster, clip, `focus`) viven en `src/data/sitio.ts`, y el componente que monta el motor es `src/components/sitio/ScrollWorld.astro`.
+Los datos de cada toma estática viven en `src/data/sitio.ts`, los archivos de video e imagen en `src/data/clips.ts`, y el componente que monta el motor es `src/components/sitio/ScrollWorld.astro`.
 
 ---
 
@@ -350,10 +357,11 @@ Los datos de cada toma estática (póster, clip, `focus`) viven en `src/data/sit
 **Checklist de QA** (pídele a Codex que lo haga con un navegador headless como Playwright y te deje capturas):
 
 - [ ] **Costuras:** captura justo antes y justo después de cada una (toma estática → clip y clip → toma estática). La composición debe coincidir.
-- [ ] **Seekable:** `video.seekable.end(0) > 0` en todos los clips, y `currentTime` sigue al scroll, también hacia atrás.
+- [ ] **Fotogramas:** con `/?debug`, el fotograma dibujado sigue al pedido, también hacia atrás. Repite con `&codec=av1`, `&codec=hevc` y `&codec=h264`.
+- [ ] **Red lenta:** limita la red a 15 Mbps y recorre el paseo a ritmo normal: ningún tramo debe quedarse en la foto.
 - [ ] **Móvil 390×844:** el sujeto de cada toma estática se ve; el texto no tapa lo importante.
 - [ ] **Reduced motion:** cero peticiones de video, solo pósters.
-- [ ] **iPhone real:** abre `/?debug` y recorre el paseo. Cada clip debe decir `rs=4`, `visible=sí` y `cebado=ok`. Un navegador emulado en la computadora no reproduce este problema.
+- [ ] **iPhone real:** abre `/?debug` y recorre el paseo. El formato debe ser `av1` o `hevc`, y cada tramo debe llegar a «pleno lista … a la vista». Un navegador emulado en la computadora no reproduce los límites de un teléfono.
 - [ ] **Consola:** sin errores.
 - [ ] **Build:** `pnpm build` sin errores.
 
@@ -391,8 +399,9 @@ Saldo inicial: 1.010 créditos (plan Plus). Saldo final: 536,25.
 4. **Las fotos pálidas dan videos pálidos.** El retoque con un solo prompt para todas fue lo que más mejoró el resultado.
 5. **El móvil recorta el 16:9.** Elige un `focus` por toma estática mirando cada fotograma. Aun así, en la última toma estática el kiosko de playa queda debajo del texto en el teléfono. La solución completa sería una cadena de clips vertical 9:16, a cerca del doble de costo.
 6. **Desde la web de Higgsfield un clic cuesta caro.** Lanza todo desde Codex, donde el costo ya está aprobado.
-7. **En iPhone los videos no aparecían.** Safari no muestra un video en pausa que nunca se reprodujo: hay que cebarlo (play → pause) en cuanto se descarga. Pruébalo siempre en un teléfono real, no solo en el emulador.
-8. **El peso importa en datos móviles.** 2K para escritorio, 720p para teléfono y un aviso de carga mientras bajan los clips.
+7. **En iPhone los videos no aparecían.** Safari no muestra un video en pausa que nunca se reprodujo: había que cebarlo (play → pause) en cuanto se descargaba. Con WebCodecs ya no hace falta. Pruébalo siempre en un teléfono real, no solo en el emulador.
+8. **Guarda los masters.** Recodificar un video ya comprimido suma pérdidas: cada versión nueva sale del original.
+9. **Más rápido no es menos calidad.** Bajar la resolución empeoró la imagen y casi no aceleró nada. Lo que cambió la experiencia fue el orden: primero algo ligero para todo el recorrido, después lo mejor para lo que el visitante tiene cerca.
 
 ---
 

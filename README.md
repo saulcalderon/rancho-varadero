@@ -13,12 +13,13 @@ Guía paso a paso: [GUIA.md](GUIA.md), cómo construir un sitio así con Codex y
 
 ## Cómo funciona el recorrido
 
-El scroll no reproduce un video: mueve su `currentTime`. Siete fotos del rancho son las tomas estáticas, y seis clips generados con IA conectan cada toma estática con la siguiente. Cada clip empieza en el fotograma exacto donde termina el anterior, así que el recorrido se ve como una sola toma, hacia adelante o hacia atrás.
+El scroll no reproduce un video: elige qué fotograma se ve. Siete fotos del rancho son las tomas estáticas, y seis clips generados con IA conectan cada toma estática con la siguiente. Cada clip empieza en el fotograma exacto donde termina el anterior, así que el recorrido se ve como una sola toma, hacia adelante o hacia atrás.
 
 1. **Fotos:** 8 fotos originales; quedaron 7, en el orden del recorrido (`media/originals/`).
 2. **Keyframes:** recorte o outpaint a 16:9, upscale y retoque de luz con GPT Image 2.5, con el mismo prompt para todas (`media/keyframes/07-final/`).
 3. **Clips:** MiniMax H3 en 2K, 8 s, con primer y último fotograma fijos y sin audio. Prompts y script en `media/clips/h3/`.
-4. **Web:** ffmpeg (GOP 6, CRF 30, BT.709, faststart) a `public/video/`, y el motor de scroll en `src/scripts/scroll-world.js`.
+4. **Web:** `scripts/codificar-clips.sh` saca de los masters dos capas de cada tramo (ligera y 2K) en AV1 y HEVC, a lo ancho y en vertical para teléfonos. `public/video/` guarda el respaldo en H.264.
+5. **Motor:** `src/scripts/scroll-world.js` mueve el recorrido con el scroll y `src/scripts/clip-player.js` dibuja cada fotograma. Agrega `?debug` a la URL para ver qué está cargado y qué formato se usa.
 
 Los videos y las imágenes se generaron con [Higgsfield](https://higgsfield.ai). El código lo escribió un agente (Codex) con dos skills incluidas en `.claude/skills/`:
 
