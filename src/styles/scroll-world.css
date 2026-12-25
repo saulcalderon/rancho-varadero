@@ -29,10 +29,14 @@
   .sw-topcta{text-decoration:none;font-weight:600;font-size:.875rem;color:#fff;background:var(--sw-ink);padding:8px 16px;border-radius:999px;}
 
   .sw-stage{position:absolute;inset:0;z-index:10;pointer-events:none;}
-  .sw-scene{position:absolute;inset:0;opacity:0;overflow:hidden;will-change:opacity;background:var(--sw-bg);}
-  .sw-scene__video,.sw-scene__still{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:cover;object-position:var(--sw-fx,50%) 50%;}
-  .sw-scene__still{transform-origin:var(--sw-fx,50%) 50%;}
-  .sw-scene.has-clip .sw-scene__still{opacity:0;} .sw-scene__video{z-index:1;}
+  /* No background: a scene with nothing to show yet lets the previous one through. */
+  .sw-scene{position:absolute;inset:0;opacity:0;overflow:hidden;will-change:opacity;}
+  .sw-scene:first-child{background:var(--mini) var(--sw-fx,50%) 50%/cover;}
+  @media (max-width:600px) and (orientation:portrait){.sw-scene:first-child{background-image:var(--mini-tall);}}
+  .sw-scene__clip,.sw-scene__still{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:cover;object-position:var(--sw-fx,50%) 50%;}
+  /* Clips appear over the still, which never goes away underneath, and only once they hold a real frame. */
+  .sw-scene__clip{opacity:0;transition:opacity 200ms linear;}
+  .sw-scene__clip.is-shown{opacity:1;}
 
   .sw-copylayer{position:absolute;inset:0;z-index:20;pointer-events:none;}
   .sw-copylayer::before{content:"";position:absolute;inset:0;width:min(72vw,1040px);opacity:var(--sw-scrim,1);

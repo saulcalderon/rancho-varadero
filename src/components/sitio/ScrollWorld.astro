@@ -1,9 +1,10 @@
 ---
 // Paseo por el rancho: 7 tomas estáticas (fotogramas fijos) unidas por 6 tramos de vídeo que avanzan y retroceden con el scroll.
 // El motor (src/scripts/scroll-world.js) adopta este marcado: así el h1, el copy y el primer póster están en el HTML.
-// Tomas estáticas = `sections` SIN clip; tramos = `connectors` (paseo-k va de la toma estática k-1 a la toma estática k).
-import { getImage } from 'astro:assets';
+// Tomas estáticas = `sections`; tramos = `connectors` (paseo-k va de la toma estática k-1 a la toma estática k).
+import sharp from 'sharp';
 import Icon from './Icon.astro';
+import { codecs, fija, tamano, tramo } from '../../data/clips';
 import { paradas, ritmo, sitio, telefonos, whatsapp, type Lang } from '../../data/sitio';
 
 interface Props {
@@ -22,50 +23,6 @@ const iconos = ['house', 'palm', 'couch', 'group', 'pool', 'waves', 'calendar'] 
 
 const lugares = [p.hero.lugar, ...p.paradas.map((x) => x.lugar), p.final.lugar];
 
-// Generate optimized video posters in multiple formats and sizes
-// Mobile: 960px wide, Desktop: 1920px wide
-const videoPostersDesktop = await Promise.all(
-  paradas.slice(0, -1).map(async (parada) => {
-    if (!parada.videoPoster) return null;
-    const avif = await getImage({
-      src: parada.videoPoster,
-      width: 1920,
-      height: 1080,
-      format: 'avif',
-      quality: 60,
-    });
-    const webp = await getImage({
-      src: parada.videoPoster,
-      width: 1920,
-      height: 1080,
-      format: 'webp',
-      quality: 75,
-    });
-    return { avif: avif.src, webp: webp.src };
-  })
-);
-
-const videoPostersMobile = await Promise.all(
-  paradas.slice(0, -1).map(async (parada) => {
-    if (!parada.videoPoster) return null;
-    const avif = await getImage({
-      src: parada.videoPoster,
-      width: 960,
-      height: 540,
-      format: 'avif',
-      quality: 55,
-    });
-    const webp = await getImage({
-      src: parada.videoPoster,
-      width: 960,
-      height: 540,
-      format: 'webp',
-      quality: 70,
-    });
-    return { avif: avif.src, webp: webp.src };
-  })
-);
-
 const config = {
   diveScroll: ritmo.parada,
   connScroll: ritmo.tramo,
@@ -76,26 +33,32 @@ const config = {
   sections: paradas.map((parada, i) => ({
     id: parada.id,
     label: lugares[i],
-    still: parada.poster.src,
     focus: parada.focus,
     scroll: i === 0 ? ritmo.primera : i === total - 1 ? ritmo.ultima : ritmo.parada,
   })),
-  connectors: paradas.slice(0, -1).map((parada) => parada.clip),
-  connectorsMobile: paradas.slice(0, -1).map((parada) => parada.clipMobile),
-  videoPostersDesktop: videoPostersDesktop,
-  videoPostersMobile: videoPostersMobile,
+  connectors: paradas.slice(0, -1).map((_, i) => tramo(i + 1)),
+  codecs,
+  size: tamano,
 };
 
 // Escenas en el mismo orden que la cadena del motor: toma estática 0, tramo 1, toma estática 1, tramo 2 … toma estática 6.
-// El póster de un tramo es el de la toma estática de la que sale (= primer fotograma de su clip).
-const escenas = paradas.flatMap((parada, i) =>
-  i < total - 1
-    ? [
-        { kind: 'dive', poster: parada.poster, i },
-        { kind: 'conn', poster: parada.poster, i },
-      ]
-    : [{ kind: 'dive', poster: parada.poster, i }],
-);
+// La foto de un tramo es la de la toma estática de la que sale (= primer fotograma de su clip).
+const escenas = paradas.flatMap((_, i) => (i < total - 1 ? [i, i] : [i])).map((i) => fija(i + 1));
+
+const vertical = '(max-width: 600px) and (orientation: portrait)';
+const fuentes = ({ tall, wide }: ReturnType<typeof fija>) => [
+  { media: vertical, type: 'image/avif', src: tall.avif.src },
+  { media: vertical, type: 'image/webp', src: tall.webp.src },
+  { media: undefined, type: 'image/avif', src: wide.avif.src },
+];
+
+// La primera foto en miniatura (unos 200 bytes) va dentro del HTML: desenfocada, ocupa el fondo desde el primer pintado
+// hasta que llega la de verdad. Sin ella la portada aparece vacía un instante.
+const miniatura = async (archivo: string, ancho: number) => {
+  const webp = await sharp(`src/assets/paseo/${archivo}.webp`).resize(ancho).blur(1.2).webp({ quality: 75 }).toBuffer();
+  return `url(data:image/webp;base64,${webp.toString('base64')})`;
+};
+const portada = `--mini:${await miniatura('paseo-1', 32)};--mini-tall:${await miniatura('paseo-1-tall', 20)}`;
 
 const pill = 'rounded-full bg-arena/80 px-3 py-1 text-sm font-medium text-tinta ring-1 ring-tinta/10 backdrop-blur-md';
 const meta = 'flex items-center gap-2 text-xs font-semibold tracking-widest text-tinta-suave uppercase';
@@ -110,27 +73,24 @@ const texto = 'mt-4 max-w-md text-base text-tinta-suave lg:text-lg';
     <div class="sw-stage" aria-hidden="true">
       {
         escenas.map((escena, k) => (
-          <div class="sw-scene" style={k === 0 ? 'opacity: 1; --sw-fx: ' + paradas[0].focus + '%' : undefined}>
-            {k === 0 ? (
+          // En vertical, la foto ya recortada (misma condición que en scroll-world.js). La primera carga con la página;
+          // el resto lleva data-* y las pide el motor.
+          <div class="sw-scene" style={k === 0 ? `opacity:1;--sw-fx:${paradas[0].focus}%;${portada}` : undefined}>
+            <picture>
+              {fuentes(escena).map(({ media, type, src }) =>
+                k === 0 ? <source media={media} type={type} srcset={src} /> : <source media={media} type={type} data-srcset={src} />,
+              )}
               <img
                 class="sw-scene__still"
-                src={escena.poster.src}
-                width={escena.poster.width}
-                height={escena.poster.height}
+                src={k === 0 ? escena.wide.webp.src : undefined}
+                data-src={k === 0 ? undefined : escena.wide.webp.src}
+                width={escena.wide.webp.width}
+                height={escena.wide.webp.height}
                 alt=""
-                decoding="async"
-                fetchpriority="high"
+                decoding={k === 0 ? 'sync' : 'async'}
+                fetchpriority={k === 0 ? 'high' : undefined}
               />
-            ) : (
-              <img
-                class="sw-scene__still"
-                data-src={escena.poster.src}
-                width={escena.poster.width}
-                height={escena.poster.height}
-                alt=""
-                decoding="async"
-              />
-            )}
+            </picture>
           </div>
         ))
       }
@@ -466,6 +426,7 @@ const texto = 'mt-4 max-w-md text-base text-tinta-suave lg:text-lg';
   }
   .sw-root.is-waiting .sw-espera {
     opacity: 1;
+    transition-delay: 400ms; /* una espera corta no llega a mostrar el aviso */
   }
   @media (max-width: 860px) {
     /* En móvil la pista no se muestra; mientras carga, el progreso aparece arriba, bajo el menú. */
@@ -506,9 +467,11 @@ const texto = 'mt-4 max-w-md text-base text-tinta-suave lg:text-lg';
   const world = document.querySelector<HTMLElement>('[data-world]');
   if (world?.dataset.config) {
     carga(world); // antes de montar: así recibe el primer aviso de progreso (0/6)
-    mountScrollWorld(world, JSON.parse(world.dataset.config));
+    const params = new URLSearchParams(location.search);
+    // ?codec=av1|hevc|h264 fuerza un formato, para probar en un equipo lo que verán otros.
+    mountScrollWorld(world, { ...JSON.parse(world.dataset.config), codec: params.get('codec') ?? undefined });
     guiado(world);
-    if (new URLSearchParams(location.search).has('debug')) depurar(world);
+    if (params.has('debug')) depurar(world);
   }
 
   /* Progreso de descarga de los clips en la pista del inicio («Cargando el recorrido · 2/6»). */
@@ -526,10 +489,12 @@ const texto = 'mt-4 max-w-md text-base text-tinta-suave lg:text-lg';
   }
 
   /*
-   * ?debug: panel con el estado real de cada clip, para diagnosticar en un teléfono (descargado, visible, tiempo,
-   * resultado del cebado de iOS). No aparece sin el parámetro.
+   * ?debug: panel con el estado real de cada tramo, para diagnosticar en un teléfono (formato elegido, capa a la vista,
+   * fotograma dibujado y pedido, descarga). No aparece sin el parámetro.
    */
   function depurar(root: HTMLElement) {
+    type Capa = { frames: number; got: number; complete: boolean; shown: boolean; drawn: number; target: number; reason?: string };
+    type Motor = { source: string | null; legs: { layers: Capa[] }[] };
     const panel = document.createElement('pre');
     panel.setAttribute('aria-hidden', 'true');
     panel.style.cssText =
@@ -537,22 +502,18 @@ const texto = 'mt-4 max-w-md text-base text-tinta-suave lg:text-lg';
       'background:rgb(0 0 0/.8);color:#9f9;font:11px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none;';
     document.body.appendChild(panel);
     const mq = (q: string) => (window.matchMedia(q).matches ? 'sí' : 'no');
+    const capa = (c: Capa | undefined) => {
+      if (!c) return 'en cola';
+      const baja = c.complete ? 'lista' : `${c.got}/${c.frames || '?'}`;
+      return `${baja}${c.shown ? ` a la vista ${c.drawn}→${c.target}` : ''}${c.reason ? ' ERROR ' + c.reason : ''}`;
+    };
     const pinta = () => {
-      const tramos = [...root.querySelectorAll<HTMLElement>('.sw-scene[data-kind="conn"]')].map((sc, k) => {
-        const v = sc.querySelector('video');
-        if (!v) return `clip ${k + 1}: ${sc.dataset.error ? 'ERROR ' + sc.dataset.error : 'sin descargar'}`;
-        const seek = v.seekable.length ? v.seekable.end(0).toFixed(1) : '0';
-        return (
-          `clip ${k + 1}: rs=${v.readyState} visible=${sc.classList.contains('has-clip') ? 'sí' : 'no'} ` +
-          `op=${Number(sc.style.opacity || 0).toFixed(2)} t=${v.currentTime.toFixed(2)} seek=${seek} ` +
-          `${v.seeking ? 'buscando ' : ''}cebado=${v.dataset.prime ?? '-'}`
-        );
-      });
+      const motor = (root as HTMLElement & { __sw?: Motor }).__sw;
       panel.textContent = [
-        `${innerWidth}×${innerHeight} dpr=${devicePixelRatio} táctil=${mq('(hover: none) and (pointer: coarse)')} ` +
-          `menos-mov=${mq('(prefers-reduced-motion: reduce)')} toque=${root.dataset.primed ? 'sí' : 'no'}`,
-        `scrollY=${Math.round(scrollY)} toma=${root.dataset.stop ?? '-'} paso=${window.matchMedia('(hover: none) and (pointer: coarse)').matches ? 'libre (táctil)' : (document.documentElement.dataset.paso ?? 'libre')}`,
-        ...tramos,
+        `${innerWidth}×${innerHeight} dpr=${devicePixelRatio} formato=${motor?.source ?? '…'} ` +
+          `táctil=${mq('(hover: none) and (pointer: coarse)')} menos-mov=${mq('(prefers-reduced-motion: reduce)')}`,
+        `scrollY=${Math.round(scrollY)} toma=${root.dataset.stop ?? '-'}`,
+        ...(motor?.legs ?? []).map(({ layers }, k) => `tramo ${k + 1}: ligero ${capa(layers[0])} · pleno ${capa(layers[1])}`),
       ].join('\n');
     };
     pinta();
