@@ -186,10 +186,10 @@ export const sitio = {
       titulo: 'En Playa El Amatal, a una hora de San Salvador',
       texto: 'El rancho está en La Libertad, en primera fila frente al mar. En Google Maps aparece como «Rancho Varadero».',
       distancias: [
-        { icono: 'airplane', lugar: 'Desde el aeropuerto internacional', tiempo: '35 a 40 min', km: '26 km en carro' },
+        { icono: 'airplane', lugar: 'Desde el aeropuerto internacional', tiempo: 'Unos 30 min', km: '26 km en carro' },
         { icono: 'car', lugar: 'Desde San Salvador', tiempo: 'Cerca de 1 hora', km: '45 km en carro' },
       ],
-      nota: 'Tiempos de Google Maps con tráfico habitual.',
+      nota: 'Tiempos aproximados; dependen del tráfico.',
       ruta: 'Cómo llegar',
       ficha: 'Ver en Google Maps',
     },
@@ -221,7 +221,7 @@ export const sitio = {
         },
         {
           q: '¿A qué distancia está del aeropuerto y de San Salvador?',
-          a: 'Está a 26 km del aeropuerto internacional de El Salvador, entre 35 y 40 minutos en carro. Desde San Salvador son 45 km, cerca de una hora. Son tiempos de Google Maps con tráfico habitual.',
+          a: 'Está a 26 km del aeropuerto internacional de El Salvador, unos 30 minutos en carro. Desde San Salvador son 45 km, cerca de una hora. Son tiempos aproximados y dependen del tráfico.',
         },
         { q: '¿Cuántas personas caben?', a: 'El rancho tiene capacidad para hasta 12 personas.' },
         { q: '¿Cuántas habitaciones tiene?', a: 'Tiene 4 habitaciones, todas con aire acondicionado.' },
@@ -400,10 +400,10 @@ export const sitio = {
       titulo: 'At Playa El Amatal, an hour from San Salvador',
       texto: 'The house is in La Libertad, in the first row facing the ocean. On Google Maps it is listed as “Rancho Varadero”.',
       distancias: [
-        { icono: 'airplane', lugar: 'From the international airport (SAL)', tiempo: '35 to 40 min', km: '26 km (16 mi) by car' },
+        { icono: 'airplane', lugar: 'From the international airport (SAL)', tiempo: 'About 30 min', km: '26 km (16 mi) by car' },
         { icono: 'car', lugar: 'From San Salvador', tiempo: 'About 1 hour', km: '45 km (28 mi) by car' },
       ],
-      nota: 'Google Maps driving times in usual traffic.',
+      nota: 'Approximate times; they depend on traffic.',
       ruta: 'Get directions',
       ficha: 'View on Google Maps',
     },
@@ -432,7 +432,7 @@ export const sitio = {
         },
         {
           q: 'How far is it from the airport and from San Salvador?',
-          a: 'It is 26 km (16 miles) from El Salvador International Airport (SAL), a 35 to 40 minute drive. From San Salvador it is 45 km (28 miles), about an hour. These are Google Maps times in usual traffic.',
+          a: 'It is 26 km (16 miles) from El Salvador International Airport (SAL), about 30 minutes by car. From San Salvador it is 45 km (28 miles), about an hour. Times are approximate and depend on traffic.',
         },
         { q: 'How many guests can stay?', a: 'The house sleeps up to 12 people.' },
         { q: 'How many bedrooms are there?', a: 'There are 4 bedrooms, all with air conditioning.' },
