@@ -50,12 +50,12 @@ export const sitio = {
     htmlLang: 'es-SV',
     ogLocale: 'es_SV',
     seo: {
-      title: 'Rancho Varadero · Casa de playa en primera fila en Playa El Amatal',
+      title: 'Rancho de playa en alquiler en El Salvador · Rancho Varadero',
       description:
-        'Rancho de playa en primera fila frente al mar en Playa El Amatal, La Libertad, El Salvador. Hasta 12 personas, 4 habitaciones con aire acondicionado y piscina privada. Cotiza por WhatsApp.',
-      ogTitle: 'Rancho Varadero · Tu casa de playa frente al mar',
+        'Alquila un rancho de playa en primera fila frente al mar en Playa El Amatal, La Libertad. Hasta 12 personas, 4 habitaciones con aire acondicionado y piscina privada. Cotiza por WhatsApp.',
+      ogTitle: 'Rancho Varadero · Tu rancho de playa frente al mar',
       ogDescription:
-        'Casa en primera fila en Playa El Amatal. Hasta 12 personas, 4 habitaciones con A/C, piscina privada. Reserva por WhatsApp.',
+        'Rancho en alquiler en primera fila en Playa El Amatal. Hasta 12 personas, 4 habitaciones con A/C, piscina privada. Reserva por WhatsApp.',
       ogAlt: 'Piscina azul frente a la casa de Rancho Varadero, entre palmeras',
     },
     saltar: 'Saltar al contenido',
@@ -86,7 +86,7 @@ export const sitio = {
       hero: {
         lugar: 'Inicio',
         marca: 'Rancho Varadero · Playa El Amatal',
-        titulo: ['Tu casa de playa', 'en primera fila', 'frente al mar'],
+        titulo: ['Tu rancho de playa', 'en primera fila', 'frente al mar'],
         texto:
           'Piscina privada, 4 habitaciones con aire acondicionado y espacio para hasta 12 personas en La Libertad, El Salvador.',
         prueba: ['Primera fila frente al mar', 'Hasta 12 personas'],
@@ -186,6 +186,10 @@ export const sitio = {
       titulo: 'Lo que suelen preguntarnos',
       items: [
         {
+          q: '¿Qué es Rancho Varadero?',
+          a: 'Es un rancho de playa en alquiler en Playa El Amatal, La Libertad, El Salvador. Está en primera fila frente al mar y tiene 4 habitaciones con aire acondicionado, piscina privada, cocina equipada y espacio para hasta 12 personas.',
+        },
+        {
           q: '¿Dónde está Rancho Varadero?',
           a: 'En Playa El Amatal, La Libertad, El Salvador. El rancho está en primera fila frente al mar.',
         },
@@ -233,7 +237,7 @@ export const sitio = {
     htmlLang: 'en',
     ogLocale: 'en_US',
     seo: {
-      title: 'Rancho Varadero · Beachfront house at Playa El Amatal, El Salvador',
+      title: 'Beachfront house for rent in El Salvador · Rancho Varadero',
       description:
         'Beachfront rental right on the ocean at Playa El Amatal, La Libertad, El Salvador. Sleeps up to 12, 4 bedrooms with air conditioning and a private pool. Get a quote on WhatsApp.',
       ogTitle: 'Rancho Varadero · Your beachfront house in El Salvador',
@@ -361,6 +365,10 @@ export const sitio = {
       eyebrow: 'FAQ',
       titulo: 'What guests usually ask',
       items: [
+        {
+          q: 'What is Rancho Varadero?',
+          a: 'A beachfront house for rent (a “rancho de playa”) at Playa El Amatal, La Libertad, El Salvador. It faces the ocean in the first row and has 4 bedrooms with air conditioning, a private pool, an equipped kitchen and room for up to 12 people.',
+        },
         {
           q: 'Where is Rancho Varadero?',
           a: 'At Playa El Amatal, La Libertad, El Salvador. The house sits in the first row, facing the ocean.',
