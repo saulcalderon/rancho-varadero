@@ -15,6 +15,7 @@
    ========================================================================== */
 
 const FPS = 24;
+const STALL_MS = 6000;
 const COLOR = { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709', fullRange: false };
 
 /**
@@ -47,6 +48,52 @@ export async function pickSource(codecs, width, height, forced) {
   return 'h264';
 }
 
+/**
+ * Downloads clip.url into clip.data, calling onBytes() as it grows. Called again after a failure, it asks only for the
+ * bytes that are missing. A connection can die without any error, so it gives up when nothing arrives for a while.
+ */
+async function download(clip, priority, onBytes = () => {}) {
+  if (clip.size && clip.size === clip.total) return;
+  const abort = new AbortController();
+  clip.abort = abort;
+  let stalled = false;
+  let timer;
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { stalled = true; abort.abort(); }, STALL_MS);
+  };
+  try {
+    alive();
+    const headers = clip.size ? { Range: `bytes=${clip.size}-` } : {};
+    const res = await fetch(clip.url, { priority, headers, signal: abort.signal });
+    if (!res.ok || !res.body) throw new Error(res.status + ' ' + clip.url);
+    if (res.status !== 206) {
+      clip.size = 0; // the whole file again: the same bytes land in the same place
+      clip.total = Number(res.headers.get('content-length')) || 0;
+      if (clip.data.length < clip.total) clip.data = new Uint8Array(clip.total);
+    }
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      alive();
+      if (clip.size + value.length > clip.data.length) {
+        const bigger = new Uint8Array(Math.max(clip.data.length * 2, clip.size + value.length));
+        bigger.set(clip.data.subarray(0, clip.size));
+        clip.data = bigger;
+      }
+      clip.data.set(value, clip.size);
+      clip.size += value.length;
+      onBytes();
+    }
+    if (clip.total && clip.size < clip.total) throw new Error('incomplete ' + clip.url);
+  } catch (e) {
+    throw stalled ? new Error('stalled ' + clip.url) : e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export class CanvasClip {
   constructor(url, onChange) {
     this.url = url;
@@ -73,30 +120,14 @@ export class CanvasClip {
 
   // ---- download ----
   async load(priority) {
-    this.abort = new AbortController();
-    this.size = this.got = 0;
-    this.table = null;
-    const res = await fetch(this.url, { priority, signal: this.abort.signal });
-    if (!res.ok || !res.body) throw new Error(res.status + ' ' + this.url);
-    this.data = new Uint8Array(Number(res.headers.get('content-length')) || 1 << 20);
-    const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (this.size + value.length > this.data.length) {
-        const bigger = new Uint8Array(Math.max(this.data.length * 2, this.size + value.length));
-        bigger.set(this.data.subarray(0, this.size));
-        this.data = bigger;
-      }
-      this.data.set(value, this.size);
-      this.size += value.length;
+    await download(this, priority, () => {
       this.table ??= readSampleTable(this.data.subarray(0, this.size));
-      if (!this.table) continue;
+      if (!this.table) return;
       this.frames = this.table.samples.length;
       const before = this.got;
       while (this.got < this.frames && this.table.samples[this.got].end <= this.size) this.got++;
       if (this.got > before) { this.#feed(); this.onChange(); }
-    }
+    });
     if (!this.table || this.got < this.frames) throw new Error('incomplete ' + this.url);
     this.complete = true;
   }
@@ -236,6 +267,8 @@ export class VideoClip {
     this.drawn = -1;
     this.failed = false;
     this.target = 0;
+    this.data = new Uint8Array(0);
+    this.size = 0;
     const v = document.createElement('video');
     v.className = 'sw-scene__clip';
     v.muted = true; v.playsInline = true; v.preload = 'auto';
@@ -249,10 +282,9 @@ export class VideoClip {
   }
 
   async load(priority) {
-    this.abort = new AbortController();
-    const res = await fetch(this.url, { priority, signal: this.abort.signal });
-    if (!res.ok) throw new Error(res.status + ' ' + this.url);
-    this.src = URL.createObjectURL(await res.blob());
+    await download(this, priority);
+    this.src = URL.createObjectURL(new Blob([this.data.subarray(0, this.size)], { type: 'video/mp4' }));
+    this.data = new Uint8Array(0);
     this.el.src = this.src;
     this.complete = true;
     this.prime();

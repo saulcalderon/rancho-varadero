@@ -288,14 +288,15 @@ export function mountScrollWorld(container, config) {
     clip.el.style.objectPosition = s.fx0 + '% 50%';
     s.el.appendChild(clip.el);
     inFlight++;
-    // A phone drops connections: try again twice before leaving the leg on what it already has.
-    for (let attempt = 1; ; attempt++) {
+    // A phone drops connections: keep trying while bytes arrive, and give up after 5 tries in a row without any.
+    for (let attempt = 1, had = 0; ; attempt++) {
       try {
         await clip.load(layer === 0 ? 'high' : 'low');
         break;
       } catch (e) {
-        if (e.name !== 'AbortError' && attempt < 3) {
-          await new Promise(r => setTimeout(r, attempt * 1000));
+        if (clip.size > had) { had = clip.size; attempt = 1; }
+        if (e.name !== 'AbortError' && attempt < 5) {
+          await new Promise(r => setTimeout(r, 500 * 2 ** attempt));
           if (s.layers.includes(clip)) continue;
         }
         clip.failed = true;
