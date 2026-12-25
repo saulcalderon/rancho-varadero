@@ -1,6 +1,7 @@
 // JSON-LD de la portada: LodgingBusiness + WebSite + FAQPage. Solo datos verificados (rancho.ts / sitio.ts):
-// sin precios, sin valoraciones, sin coordenadas ni dirección exacta (no las tenemos).
-import { contacto } from './rancho';
+// sin precios (no los publicamos) y sin aggregateRating ni review: Google no admite que un negocio marque en su
+// propio sitio las reseñas que tiene en otro. Las reseñas se muestran en la página, con enlace a Google.
+import { contacto, mapa } from './rancho';
 import { galeria, rutas, sitio, type Lang } from './sitio';
 
 export function structuredData(lang: Lang, site: URL | undefined) {
@@ -27,6 +28,9 @@ export function structuredData(lang: Lang, site: URL | undefined) {
       addressRegion: 'La Libertad',
       addressCountry: 'SV',
     },
+    geo: { '@type': 'GeoCoordinates', latitude: mapa.lat, longitude: mapa.lng },
+    hasMap: mapa.ficha,
+    petsAllowed: true,
     maximumAttendeeCapacity: 12,
     containsPlace: {
       '@type': 'House',

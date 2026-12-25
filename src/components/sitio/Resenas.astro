@@ -1,0 +1,48 @@
+---
+// Reseñas de la ficha de Google Maps, citadas tal cual y con la nota media a la vista. Van sin marcado Review en el
+// JSON-LD a propósito (ver schema.ts).
+import Icon from './Icon.astro';
+import { google, mapa, sitio, type Lang } from '../../data/sitio';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const r = sitio[lang].resenas;
+---
+
+<section id="resenas" aria-labelledby="resenas-titulo" class="scroll-mt-24 px-4 py-24 md:px-12 xl:px-24">
+  <div class="mx-auto max-w-6xl">
+    <div class="max-w-[680px]" data-reveal>
+      <p class="eyebrow">{r.eyebrow}</p>
+      <h2 id="resenas-titulo" class="mt-4 text-3xl text-tinta lg:text-5xl">{r.titulo}</h2>
+      <p class="mt-4 text-base text-tinta-suave lg:text-lg">{r.nota}</p>
+    </div>
+    <ul class="mt-12 grid gap-4 md:grid-cols-3">
+      {
+        google.resenas.map((resena, i) => (
+          <li data-reveal style={`--d:${i * 100}ms`}>
+            <figure class="flex h-full flex-col rounded-2xl bg-white/70 p-6 ring-1 ring-tinta/10">
+              <p class="flex gap-1 text-piscina" role="img" aria-label={r.estrellas(resena.estrellas)}>
+                {Array.from({ length: resena.estrellas }, () => <Icon name="star" class="size-5" />)}
+              </p>
+              <blockquote class="mt-6 text-base text-tinta" cite={mapa.ficha}>
+                <p>{resena[lang]}</p>
+              </blockquote>
+              <figcaption class="mt-auto pt-6 text-sm text-tinta-suave">
+                <span class="block font-semibold text-tinta">{resena.autor}</span>
+                {r.fuente}
+              </figcaption>
+            </figure>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="mt-6" data-reveal>
+      <a href={mapa.ficha} target="_blank" rel="noopener" class="link inline-flex min-h-11 items-center py-2 text-base font-semibold text-tinta">
+        {r.enlace}
+      </a>
+    </p>
+  </div>
+</section>

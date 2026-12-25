@@ -1,7 +1,7 @@
 ---
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-import { sitio, telefonos, whatsapp, type Lang } from '../../data/sitio';
+import { mapa, sitio, telefonos, whatsapp, type Lang } from '../../data/sitio';
 
 interface Props {
   lang: Lang;
@@ -24,10 +24,10 @@ const year = new Date().getFullYear();
 
     <address class="flex flex-col gap-3 text-sm text-tinta-suave">
       <p class="eyebrow">{t.footer.contacto}</p>
-      <p class="inline-flex items-center gap-2">
-        <Icon name="mapPin" class="size-4 text-piscina" />
+      <a href={mapa.ficha} target="_blank" rel="noopener" class="link inline-flex w-max max-w-full items-center gap-2 text-tinta min-h-11 py-2">
+        <Icon name="mapPin" class="size-4 shrink-0 text-piscina" />
         {t.footer.ubicacion}
-      </p>
+      </a>
       <a href={whatsapp(lang)} target="_blank" rel="noopener" class="link inline-flex w-max items-center gap-2 text-tinta min-h-11 py-2">
         <Icon name="whatsapp" class="size-4 text-piscina" />
         WhatsApp {telefonos[0].numero}
