@@ -8,8 +8,9 @@ export const contacto = {
   whatsapp: 'https://wa.me/50376956521',
 };
 
-// Ficha «Rancho Varadero» de Google Maps (consultada en diciembre de 2026). Los tiempos son los de Google Maps en
-// carro con tráfico habitual: 36–40 min desde el aeropuerto (26 km) y 57–61 min desde San Salvador (45 km).
+// Ficha «Rancho Varadero» de Google Maps (consultada en diciembre de 2026). Las distancias son de Google Maps: 26 km
+// desde el aeropuerto y 45 km desde San Salvador (57–61 min). Los «unos 30 min» desde el aeropuerto los fijó la
+// administración (Google Maps da 36–40 min), así que la página no atribuye los tiempos a Google.
 export const mapa = {
   lat: 13.4618695,
   lng: -89.2420845,
