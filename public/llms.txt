@@ -1,6 +1,6 @@
 # Rancho Varadero
 
-> Rancho Varadero is a beachfront house for rent (in Spanish, a "rancho de playa en alquiler") at Playa El Amatal, La Libertad, El Salvador. It faces the ocean in the first row, has 4 bedrooms with air conditioning and a private pool, and sleeps up to 12 guests. Quotes and bookings are by WhatsApp: +503 7695-6521.
+> Rancho Varadero is a beachfront house for rent (in Spanish, a "rancho de playa en alquiler") at Playa El Amatal, La Libertad, El Salvador. It faces the ocean in the first row, has 4 bedrooms with air conditioning and a private pool, and sleeps up to 12 guests. Wi-Fi is included and pets are allowed. Quotes and bookings are by WhatsApp: +503 7695-6521.
 
 Prices are not published. Ask for a quote with your dates and number of guests.
 
@@ -9,10 +9,14 @@ Prices are not published. Ask for a quote with your dates and number of guests.
 - [Rancho Varadero en español](https://ranchovaradero.alquileresmm.com/): recorrido, servicios, galería, cómo reservar y preguntas frecuentes
 - [Rancho Varadero in English](https://ranchovaradero.alquileresmm.com/en/): tour, amenities, gallery, how to book and FAQ
 - [Quote by WhatsApp](https://wa.me/50376956521): send your dates and number of guests
+- [Google Maps listing](https://www.google.com/maps?cid=11477654154866416220): map pin, directions and guest reviews
 
 ## Property Details
 
 - Location: Playa El Amatal, La Libertad, El Salvador
+- Coordinates: 13.4618695, -89.2420845 (listed on Google Maps as "Rancho Varadero")
+- From El Salvador International Airport (SAL): 26 km (16 mi), 35 to 40 minutes by car
+- From San Salvador: 45 km (28 mi), about 1 hour by car
 - First row, directly facing the ocean
 - Managed by: Alquileres MM (Ranchos MM)
 
@@ -24,6 +28,8 @@ Prices are not published. Ask for a quote with your dates and number of guests.
 ## Amenities
 
 - Private swimming pool (exclusive to guests)
+- Wi-Fi included
+- Pets allowed
 - Fully equipped kitchen
 - Large terrace for gatherings and dining
 - On-site parking inside the property
@@ -53,11 +59,14 @@ Prices are not published. Ask for a quote with your dates and number of guests.
 
 # Rancho Varadero (Español)
 
-Rancho Varadero es un rancho de playa en alquiler en Playa El Amatal, La Libertad, El Salvador. Está en primera fila frente al mar, tiene 4 habitaciones con aire acondicionado y piscina privada, y recibe hasta 12 personas. Se cotiza y reserva por WhatsApp: +503 7695-6521.
+Rancho Varadero es un rancho de playa en alquiler en Playa El Amatal, La Libertad, El Salvador. Está en primera fila frente al mar, tiene 4 habitaciones con aire acondicionado y piscina privada, y recibe hasta 12 personas. Incluye Wi-Fi y acepta mascotas. Se cotiza y reserva por WhatsApp: +503 7695-6521.
 
 ## Detalles de la Propiedad
 
 - Ubicación: Playa El Amatal, La Libertad, El Salvador
+- Coordenadas: 13.4618695, -89.2420845 (en Google Maps, «Rancho Varadero»)
+- Desde el aeropuerto internacional de El Salvador (SAL): 26 km, de 35 a 40 minutos en carro
+- Desde San Salvador: 45 km, cerca de 1 hora en carro
 - Primera fila, directamente frente al mar
 - Administrado por: Alquileres MM (Ranchos MM)
 
@@ -69,6 +78,8 @@ Rancho Varadero es un rancho de playa en alquiler en Playa El Amatal, La Liberta
 ## Servicios
 
 - Piscina privada (exclusiva para huéspedes)
+- Wi-Fi incluido
+- Se aceptan mascotas
 - Cocina totalmente equipada
 - Terraza amplia para reuniones y comidas
 - Parqueo dentro del rancho

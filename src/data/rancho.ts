@@ -8,6 +8,43 @@ export const contacto = {
   whatsapp: 'https://wa.me/50376956521',
 };
 
+// Ficha «Rancho Varadero» de Google Maps (consultada en diciembre de 2026). Los tiempos son los de Google Maps en
+// carro con tráfico habitual: 36–40 min desde el aeropuerto (26 km) y 57–61 min desde San Salvador (45 km).
+export const mapa = {
+  lat: 13.4618695,
+  lng: -89.2420845,
+  ficha: 'https://www.google.com/maps?cid=11477654154866416220',
+  ruta: 'https://www.google.com/maps/dir/?api=1&destination=13.4618695,-89.2420845',
+};
+
+// Reseñas de esa ficha. `es` es el texto original, sin tocar; `en` es nuestra traducción. La nota media y el total
+// cambian con el tiempo: si actualizas uno, actualiza también la fecha.
+export const google = {
+  nota: '4.1',
+  total: 25,
+  fecha: { es: 'diciembre de 2026', en: 'December 2026' },
+  resenas: [
+    {
+      autor: 'Nohemy Salguero',
+      estrellas: 5,
+      es: 'Un lugar perfecto para ir a disfrutar en familia con muchos cuartos si la familia es grande y amplio parqueo, perfecto para realizar eventos, se los recomiendo, con acceso a la playa.',
+      en: 'A perfect place to enjoy with family, with many rooms if the family is large and ample parking, perfect for hosting events, I recommend it, with access to the beach.',
+    },
+    {
+      autor: 'Beatriz Montoya',
+      estrellas: 5,
+      es: 'Un lugar muy bonito, excelentes instalaciones muy limpio y ordenado, super recomendado, y las personas que atienden el lugar muy amable y servicial.',
+      en: 'A very beautiful place, excellent facilities, very clean and tidy, highly recommended, and the people who look after the place are very kind and helpful.',
+    },
+    {
+      autor: 'Gabriel Martinez',
+      estrellas: 5,
+      es: 'Un ambiente cálido, se siente la tranquilidad y seguridad, muy privado... 100% Recomendado... Lo van a disfrutar...',
+      en: 'A warm atmosphere, you can feel the calm and safety, very private... 100% recommended... You will enjoy it...',
+    },
+  ],
+} as const;
+
 // En el orden del recorrido: cada foto es una toma estática del paseo.
 export const fotos = [
   { src: '/photos/0-piscina-casa.webp', id: 'piscinaCasa' },

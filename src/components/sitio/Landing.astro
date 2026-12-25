@@ -6,6 +6,8 @@ import ScrollWorld from './ScrollWorld.astro';
 import Tagline from './Tagline.astro';
 import Servicios from './Servicios.astro';
 import Galeria from './Galeria.astro';
+import Resenas from './Resenas.astro';
+import Ubicacion from './Ubicacion.astro';
 import Pasos from './Pasos.astro';
 import Faq from './Faq.astro';
 import FinalCta from './FinalCta.astro';
@@ -33,6 +35,8 @@ const jsonLd = JSON.stringify(structuredData(lang, Astro.site)).replaceAll('<', 
     <Tagline lang={lang} />
     <Servicios lang={lang} />
     <Galeria lang={lang} />
+    <Resenas lang={lang} />
+    <Ubicacion lang={lang} />
     <Pasos lang={lang} />
     <Faq lang={lang} />
     <FinalCta lang={lang} />

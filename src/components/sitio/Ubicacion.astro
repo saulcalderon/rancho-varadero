@@ -1,0 +1,49 @@
+---
+// Ubicación: enlaces a la ficha y a la ruta de Google Maps. Sin mapa incrustado, para no cargar scripts de terceros.
+import Icon, { type IconName } from './Icon.astro';
+import { mapa, sitio, type Lang } from '../../data/sitio';
+
+interface Props {
+  lang: Lang;
+}
+
+const u = sitio[Astro.props.lang].ubicacion;
+---
+
+<section id="ubicacion" aria-labelledby="ubicacion-titulo" class="scroll-mt-24 px-4 pb-24 md:px-12 xl:px-24">
+  <div class="mx-auto grid max-w-6xl gap-12 lg:grid-cols-2 lg:items-center">
+    <div data-reveal>
+      <p class="eyebrow">{u.eyebrow}</p>
+      <h2 id="ubicacion-titulo" class="mt-4 text-3xl text-tinta lg:text-5xl">{u.titulo}</h2>
+      <p class="mt-4 text-base text-tinta-suave lg:text-lg">{u.texto}</p>
+      <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <a href={mapa.ruta} target="_blank" rel="noopener" class="btn btn-ghost btn-lg">
+          <Icon name="mapPin" class="size-5" />
+          {u.ruta}
+        </a>
+        <a href={mapa.ficha} target="_blank" rel="noopener" class="link inline-flex min-h-11 items-center py-2 text-base font-semibold text-tinta">
+          {u.ficha}
+        </a>
+      </div>
+    </div>
+    <div data-reveal style="--d:100ms">
+      <ul class="grid gap-4">
+        {
+          u.distancias.map((d) => (
+            <li class="flex items-center gap-6 rounded-2xl bg-white/70 p-6 ring-1 ring-tinta/10">
+              <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-piscina/10 text-piscina">
+                <Icon name={d.icono as IconName} class="size-6" />
+              </span>
+              <div>
+                <h3 class="text-base font-normal text-tinta-suave">{d.lugar}</h3>
+                <p class="mt-1 text-2xl font-semibold text-tinta">{d.tiempo}</p>
+                <p class="mt-1 text-sm text-tinta-suave">{d.km}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="mt-4 text-sm text-tinta-suave">{u.nota}</p>
+    </div>
+  </div>
+</section>
