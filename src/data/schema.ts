@@ -28,6 +28,12 @@ export function structuredData(lang: Lang, site: URL | undefined) {
       addressCountry: 'SV',
     },
     maximumAttendeeCapacity: 12,
+    containsPlace: {
+      '@type': 'House',
+      name: 'Rancho Varadero',
+      numberOfBedrooms: 4,
+      occupancy: { '@type': 'QuantitativeValue', maxValue: 12 },
+    },
     amenityFeature: amenidades,
     image: site ? galeria.map((foto) => abs(typeof foto.src === 'string' ? foto.src : foto.src.src)) : undefined,
     brand: { '@type': 'Organization', name: 'Alquileres MM', alternateName: 'Ranchos MM' },
@@ -37,7 +43,6 @@ export function structuredData(lang: Lang, site: URL | undefined) {
       contactType: 'reservations',
       availableLanguage: ['es', 'en'],
     })),
-    sameAs: contacto.whatsapp ? [contacto.whatsapp] : undefined,
   };
 
   const faq = {

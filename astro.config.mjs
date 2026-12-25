@@ -20,7 +20,7 @@ export default defineConfig({
         sitemap({
           // La versión "antes" y el panel de opciones son material de la charla: no se indexan.
           filter: (page) => !/\/(antes|opciones)\/?$/.test(new URL(page).pathname),
-          i18n: { defaultLocale: 'es', locales: { es: 'es-SV', en: 'en' } },
+          i18n: { defaultLocale: 'es', locales: { es: 'es', en: 'en' } },
         }),
       ]
     : [],
